@@ -1831,6 +1831,10 @@ def _verify_mercadopago_merchant_after_boot():
                          type(exc).__name__, status_code)
 
 
+# Isolated preview storefront; no new production payment path.
+from experience import experience
+app.register_blueprint(experience)
+
 _start_payment_sync_worker()
 if os.getenv("RAILWAY_ENVIRONMENT", "").lower() == "production":
     threading.Thread(target=_verify_mercadopago_merchant_after_boot,
