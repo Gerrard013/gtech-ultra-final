@@ -922,19 +922,23 @@ class OfficialSiteTests(unittest.TestCase):
     def test_single_catalog_prices_match_display_and_checkout(self):
         from app import CHECKOUT_OFFERS, CATALOGO_GTECH
         products=CATALOGO_GTECH["produtos"]
-        self.assertEqual(set(products), {"nfc", "site", "google", "cardapio", "foto", "automacao",
-                                         "rena_3d", "boneco_neve_3d", "hiena_3d", "organizador_3d", "suporte_controle_3d"})
-        self.assertEqual(products["rena_3d"]["preco_centavos"], 2490)
-        for sku in ("rena_3d", "boneco_neve_3d", "hiena_3d", "organizador_3d", "suporte_controle_3d"):
-            self.assertEqual(products[sku]["categoria"], "impressao_3d")
+        physical = {sku for sku, item in products.items() if item.get("categoria") == "impressao_3d"}
+        prices = {"rena_3d": 2490, "boneco_neve_3d": 2990, "organizador_3d": 6990,
+                  "kit_duas_renas_3d": 4490, "kit_dois_bonecos_3d": 5490,
+                  "kit_misto_3d": 4990, "kit_natal_premium_3d": 8990}
+        self.assertEqual(physical, set(prices) | {"hiena_3d", "suporte_controle_3d"})
+        self.assertEqual(set(products) - physical, {"nfc", "site", "google", "cardapio", "foto", "automacao"})
+        catalog = self.client.get("/loja/3d").get_data(as_text=True)
+        self.assertIn('id="impressao-3d"', self.client.get("/").get_data(as_text=True))
+        for sku in physical:
             self.assertFalse(products[sku]["checkout_direto"])
             self.assertEqual(self.client.get("/comprar/" + sku).status_code, 404)
-        page = self.client.get("/").get_data(as_text=True)
-        self.assertIn('id="impressao-3d"', page)
-        self.assertIn("R$ 24,90", page)
-        for sku in ("rena_3d", "boneco_neve_3d", "hiena_3d", "organizador_3d", "suporte_controle_3d"):
-            self.assertIn('id="' + sku + '"', page)
-            self.assertIn(products[sku]["titulo"], page)
+            self.assertIn('id="' + sku + '"', catalog)
+            self.assertIn(products[sku]["titulo"], catalog)
+        for sku, cents in prices.items():
+            self.assertEqual(products[sku]["preco_centavos"], cents)
+            self.assertIn(products[sku]["preco_exibicao"], catalog)
+            self.assertEqual(self.client.get("/loja/3d/" + sku).status_code, 200)
         self.assertEqual(products["nfc"]["preco_centavos"], 7999)
         self.assertEqual(products["site"]["preco_centavos"], 50000)
         self.assertEqual(products["foto"]["preco_centavos"], 1000)

@@ -1,0 +1,39 @@
+{% macro media(name, ext) %}{{ url_for('static', filename='catalogo/' ~ name ~ '.' ~ ext) }}{% endmacro %}
+{% macro contact(item) %}https://wa.me/5591986152222?text={{ ('Olá, G Tech! Quero ' ~ item.titulo ~ '. Pode confirmar a disponibilidade e calcular o frete para o meu CEP?')|urlencode }}{% endmacro %}
+{% macro action(sku, item) %}
+  {% if sku in print_ready %}<a class="cat-action" href="{{ url_for('print_product', sku=sku) }}">Calcular frete e comprar <span>→</span></a>
+  {% elif item.preco_centavos %}<a class="cat-action" href="{{ url_for('print_product', sku=sku) }}">Ver opções de compra <span>→</span></a>
+  {% else %}<a class="cat-action" href="{{ contact(item) }}">Consultar no WhatsApp <span>↗</span></a>{% endif %}
+{% endmacro %}
+<section class="wrap catalog" id="impressao-3d" aria-labelledby="cat-heading">
+  <div class="cat-hero">
+    <div class="cat-intro"><p class="cat-overline">G Tech Experience · Belém, PA</p>
+      {% if standalone %}<h1 id="cat-heading">Catálogo <em>3D</em></h1>{% else %}<h2 id="cat-heading">Catálogo <em>3D</em></h2>{% endif %}
+      <p>Peças de Natal e acessórios de mesa impressos em Belém. Veja de perto o acabamento e acompanhe a produção em vídeo.</p>
+      <nav class="cat-nav" aria-label="Coleções do catálogo"><a href="#cat-natal">Natal</a><a href="#cat-kits">Kits de Natal</a><a href="#cat-mesa">Mesa e casa</a></nav>
+    </div>
+    <img class="cat-cover" src="{{ media('colecao','webp') }}" alt="Duas renas e dois bonecos articulados da coleção natalina" width="1280" height="960" {% if not standalone %}loading="lazy"{% endif %}>
+  </div>
+  {% for group, anchor in [('Natal','natal'),('Kits de Natal','kits'),('Mesa e casa','mesa')] %}
+  <section class="cat-group" id="cat-{{ anchor }}" aria-labelledby="cat-title-{{ anchor }}">
+    <h3 id="cat-title-{{ anchor }}">{{ group }}</h3>
+    <div class="{{ 'cat-kit-grid' if anchor == 'kits' else 'cat-grid' }}">
+    {% for sku, item in produtos_3d.items() if item.colecao == group %}
+      <article class="cat-card {{ 'cat-kit' if anchor == 'kits' }}" id="{{ sku }}">
+        {% if anchor != 'kits' %}
+        <div class="cat-picture" style="--product-image:url('{{ media(item.foto,'webp') }}')"><img src="{{ media(item.foto,'webp') }}" alt="{{ item.titulo }}" loading="lazy" width="720" height="540"></div>
+        {% endif %}
+        <div class="cat-copy"><h4>{{ item.titulo }}</h4><p>{{ item.observacao }}</p><strong>{{ item.preco_exibicao }}</strong>
+        {{ action(sku,item) }}
+        {% if item.video %}<details class="cat-film"><summary>Ver vídeo <span aria-hidden="true">▷</span></summary>
+          <video controls playsinline preload="none" poster="{{ media(item.foto,'webp') }}" aria-label="Vídeo de {{ item.titulo }}"><source src="{{ media(item.video,'mp4') }}" type="video/mp4"></video>
+        </details>{% endif %}</div>
+      </article>
+    {% endfor %}
+    </div>
+  </section>
+  {% endfor %}
+  {% for sku,item in produtos_3d.items() if not item.colecao %}
+  <div class="cat-other" id="{{ sku }}"><span>{{ item.titulo }} · {{ item.preco_exibicao }}</span><a href="{{ contact(item) }}">Consultar disponibilidade ↗</a></div>
+  {% endfor %}
+</section>

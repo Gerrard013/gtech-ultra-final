@@ -50,7 +50,7 @@
       "preco_centavos": 2490,
       "preco_exibicao": "R$ 24,90",
       "checkout_direto": false,
-      "observacao": "Decoração natalina produzida em impressão 3D. Confirme disponibilidade, prazo e frete antes de pagar.",
+      "observacao": "Rena branca com textura em relevo para compor a decoração de Natal.",
       "categoria": "impressao_3d",
       "status": "consulta",
       "producao": {
@@ -79,16 +79,22 @@
           "observacao": "Estimativa provisória para planejamento, não autorizada para cobrança; aferir dimensões externas e massa real."
         },
         "classe_planejada": "pequeno"
-      }
+      },
+      "colecao": "Natal",
+      "foto": "rena",
+      "video": "rena"
     },
     "boneco_neve_3d": {
       "titulo": "Boneco de neve articulado",
-      "preco_centavos": null,
-      "preco_exibicao": "Sob consulta",
+      "preco_centavos": 2990,
+      "preco_exibicao": "R$ 29,90",
       "checkout_direto": false,
-      "observacao": "Consulte cores, disponibilidade e preço.",
+      "observacao": "Gorro e cachecol vermelhos, com pernas articuladas para sentar na prateleira.",
       "categoria": "impressao_3d",
-      "status": "consulta"
+      "status": "consulta",
+      "colecao": "Natal",
+      "foto": "boneco",
+      "video": "natal"
     },
     "hiena_3d": {
       "titulo": "Hiena articulada",
@@ -101,21 +107,71 @@
     },
     "organizador_3d": {
       "titulo": "Organizador de mesa",
-      "preco_centavos": null,
-      "preco_exibicao": "Sob consulta",
+      "preco_centavos": 6990,
+      "preco_exibicao": "R$ 69,90",
       "checkout_direto": false,
-      "observacao": "Consulte tamanho, personalização e preço.",
+      "observacao": "Porta-foto, porta-canetas e bandejas para reunir os pequenos itens da mesa.",
       "categoria": "impressao_3d",
-      "status": "consulta"
+      "status": "consulta",
+      "colecao": "Mesa e casa",
+      "foto": "organizador",
+      "video": "organizador"
     },
     "suporte_controle_3d": {
-      "titulo": "Suporte para controle",
+      "titulo": "Porta-controles",
       "preco_centavos": null,
       "preco_exibicao": "Sob consulta",
       "checkout_direto": false,
-      "observacao": "Em desenvolvimento. Consulte compatibilidade e lançamento.",
+      "observacao": "Dois compartimentos para guardar controles remotos em pé.",
       "categoria": "impressao_3d",
-      "status": "em_breve"
+      "status": "consulta",
+      "colecao": "Mesa e casa",
+      "foto": "controles",
+      "video": "controles"
+    },
+    "kit_duas_renas_3d": {
+      "titulo": "Kit com 2 renas",
+      "preco_centavos": 4490,
+      "preco_exibicao": "R$ 44,90",
+      "categoria": "impressao_3d",
+      "colecao": "Kits de Natal",
+      "foto": "rena",
+      "status": "consulta",
+      "checkout_direto": false,
+      "observacao": "Duas renas brancas com textura em relevo."
+    },
+    "kit_dois_bonecos_3d": {
+      "titulo": "Kit com 2 bonecos",
+      "preco_centavos": 5490,
+      "preco_exibicao": "R$ 54,90",
+      "categoria": "impressao_3d",
+      "colecao": "Kits de Natal",
+      "foto": "boneco",
+      "status": "consulta",
+      "checkout_direto": false,
+      "observacao": "Dois bonecos de neve articulados."
+    },
+    "kit_misto_3d": {
+      "titulo": "Kit misto de Natal",
+      "preco_centavos": 4990,
+      "preco_exibicao": "R$ 49,90",
+      "categoria": "impressao_3d",
+      "colecao": "Kits de Natal",
+      "foto": "colecao",
+      "status": "consulta",
+      "checkout_direto": false,
+      "observacao": "Uma rena e um boneco de neve."
+    },
+    "kit_natal_premium_3d": {
+      "titulo": "Kit Natal Premium",
+      "preco_centavos": 8990,
+      "preco_exibicao": "R$ 89,90",
+      "categoria": "impressao_3d",
+      "colecao": "Kits de Natal",
+      "foto": "colecao",
+      "status": "consulta",
+      "checkout_direto": false,
+      "observacao": "Duas renas e dois bonecos de neve."
     }
   },
   "planos": {

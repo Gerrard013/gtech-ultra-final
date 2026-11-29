@@ -14,6 +14,8 @@ def config_for(sku):
     cep = re.sub(r"\D", "", os.getenv("GTECH_SHIPPING_ORIGIN_CEP", ""))
     try:
         parcels = json.loads(os.getenv("GTECH_3D_PARCELS_JSON", "{}"))
+        if not isinstance(parcels, dict):
+            return None
         confirmed = {x.strip() for x in os.getenv("GTECH_3D_SMALL_PARCEL_SKUS", "").split(",") if x.strip()}
         parcel = parcels.get(sku, SMALL_PARCEL if sku in confirmed else None)
         if parcel is None:
@@ -36,7 +38,8 @@ def quote_correios(sku, destination, value_cents):
         return []
     token, origin, parcel = cfg
     body = {"from": {"postal_code": origin}, "to": {"postal_code": destination},
-            "package": parcel, "options": {"insurance_value": value_cents / 100, "receipt": False, "own_hand": False},
+            "volumes": [{**parcel, "insurance": value_cents / 100}],
+            "options": {"receipt": False, "own_hand": False},
             "services": "1,2"}
     request = urllib.request.Request(ENDPOINT, data=json.dumps(body).encode(), method="POST",
         headers={"Authorization": "Bearer " + token, "Content-Type": "application/json",
@@ -53,7 +56,10 @@ def quote_correios(sku, destination, value_cents):
             company = row.get("company") or {}
             if str(company.get("name", "")).casefold() != "correios" or str(row.get("id")) not in {"1", "2"}:
                 continue
-            price = Decimal(str(row.get("custom_price") or row.get("price"))) * 100
+            try:
+                price = Decimal(str(row.get("custom_price") or row.get("price"))) * 100
+            except InvalidOperation:
+                continue
             days = row.get("custom_delivery_time") or row.get("delivery_time")
             if not price.is_finite() or price != price.to_integral_value() or not 0 < price <= 1000000:
                 continue

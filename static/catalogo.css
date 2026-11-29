@@ -1,0 +1,48 @@
+.catalog { padding-block: clamp(38px, 6vw, 86px); color: #edf4f7; scroll-margin-top: 78px; }
+.cat-page { background: #0a131c; }
+.catalog-bar { border-bottom: 1px solid #38454c; background: #0b141c; }
+.catalog-bar .wrap { min-height: 64px; display: flex; justify-content: space-between; align-items: center; }
+.catalog-bar a, .cat-other a { color: #b7e3dc; text-underline-offset: 4px; }
+.catalog-brand { display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 800; }
+.catalog-brand img { border-radius: 7px; }
+.cat-hero { display: grid; grid-template-columns: 1fr 1.1fr; border: 1px solid #42504d; border-radius: 22px; overflow: hidden; background: #172923; }
+.cat-intro { display: flex; flex-direction: column; justify-content: center; padding: clamp(22px, 4vw, 60px); }
+.cat-intro .cat-overline { text-transform: uppercase; font-size: .75rem; font-weight: 750; letter-spacing: .12em; color: #a1d5c4; margin: 0 0 14px; }
+.cat-intro h1, .cat-intro h2 { font: 600 clamp(42px, 5.7vw, 78px)/1 Georgia, serif; letter-spacing: -.055em; color: #f6f4e9; margin: 0 0 18px; }
+.cat-intro em { font-weight: normal; color: #a7dbc4; }
+.cat-intro p { color: #d1ded7; max-width: 36ch; line-height: 1.55; }
+.cat-cover { width: 100%; height: 100%; min-height: 260px; max-height: 414px; object-fit: cover; display: block; }
+.cat-nav { display:flex; flex-wrap:wrap; gap:8px; }
+.cat-nav a { min-height:44px; display:inline-flex; align-items:center; padding:7px 14px; border-radius:24px; color:#f0f5ee; border:1px solid #647c70; font-weight:600; font-size:.875rem; }
+.cat-nav a:hover { background:#30483d; }
+.cat-group { margin-top: clamp(28px,4vw,54px); scroll-margin-top: 90px; }
+.cat-group h3 { font: 500 clamp(28px,3.6vw,42px)/1.15 Georgia,serif; letter-spacing:-.035em; margin:0 0 18px; }
+.cat-grid, .cat-kit-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:clamp(12px,2vw,24px); align-items:start; }
+.cat-card { background:#121f29; border:1px solid #35454c; border-radius:17px; overflow:hidden; min-width:0; }
+.cat-picture { position:relative; isolation:isolate; overflow:hidden; aspect-ratio:1.65; background:#15222a; }
+.cat-picture::before { content:""; position:absolute; inset:-20px; z-index:-1; background:linear-gradient(#16212588,#16212588),var(--product-image) center/cover; filter:blur(18px); }
+.cat-picture img { display:block; width:100%; height:100%; object-fit:contain; }
+.cat-copy { padding:clamp(18px,2.2vw,30px); }
+.cat-copy h4 { margin:0 0 6px; font-size:clamp(20px,2.3vw,28px); line-height:1.2; color:#f2f5ef; }
+.cat-copy p { margin:0 0 15px; color:#bdcad1; line-height:1.5; }
+.cat-copy strong { display:block; font-size:1.25rem; color:#e9f5ee; margin-bottom:13px; }
+.cat-action, .cat-film summary { min-height:44px; display:flex; align-items:center; justify-content:space-between; gap:12px; font-weight:700; }
+.cat-action { padding:10px 15px; border-radius:8px; background:#b7e7d0; color:#10231e; }
+.cat-action:hover { background:#d5f3e5; }
+.cat-film { margin-top:7px; }
+.cat-film summary { color:#a6ddc9; cursor:pointer; }
+.cat-film video { display:block; width:100%; max-height:460px; border-radius:8px; background:#050a0c; }
+.cat-kit-grid { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.cat-kit .cat-copy { padding:18px; }
+.cat-kit .cat-copy h4 { font-size:1.1rem; }
+.cat-kit .cat-action { background:transparent; border:1px solid #507568; color:#c6ecd9; }
+.cat-other { margin-top:20px; padding:16px 0; display:flex; gap:12px; flex-wrap:wrap; justify-content:space-between; border-top:1px solid #39464f; }
+.catalog :focus-visible, .catalog-bar :focus-visible { outline:3px solid #72dfda; outline-offset:3px; }
+.print-checkout-image { width:100%; max-height:320px; object-fit:contain; background:#101a20; border-radius:12px; margin-bottom:18px; }
+@media (max-width:950px) { .cat-kit-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (max-width:680px) {
+  .cat-hero,.cat-grid { grid-template-columns:1fr; }
+  .cat-cover { min-height:0; max-height:285px; height:auto; aspect-ratio:1.78; }
+  .cat-picture { aspect-ratio:1.5; }
+}
+@media (max-width:530px) { .cat-kit-grid { grid-template-columns:1fr; } }

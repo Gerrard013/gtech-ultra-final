@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Catálogo 3D | G Tech Belém</title>
+  <meta name="description" content="Peças impressas em Belém. Veja fotos, vídeos, kits de Natal e acessórios de mesa da G Tech.">
+  <link rel="icon" href="{{ url_for('static', filename='assets/favicon.png') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='official.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='catalogo.css') }}">
+</head>
+<body class="cat-page">
+  <header class="catalog-bar"><div class="wrap"><a href="{{ url_for('index') }}" class="catalog-brand"><img src="{{ url_for('static',filename='assets/gtech-logo.png') }}" alt="" width="36" height="36">G Tech</a><a href="{{ url_for('index') }}">Voltar ao site ↗</a></div></header>
+  <main>{% set standalone = true %}{% include 'catalogo_secao.html' %}</main>
+</body></html>

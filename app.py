@@ -709,6 +709,8 @@ def set_security_headers(response: Response) -> Response:
     form_destinations = "'self'"
     if request.path.startswith(("/comprar/", "/loja/3d/")):
         form_destinations += " https://www.mercadopago.com.br https://www.mercadopago.com"
+    if request.path.startswith("/loja/3d/"):
+        form_destinations += " https://wa.me https://api.whatsapp.com https://web.whatsapp.com https://www.whatsapp.com"
     response.headers.setdefault("Content-Security-Policy", (
         "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; "
         f"form-action {form_destinations}; script-src 'self'; "
@@ -843,6 +845,17 @@ def excessive_lead_submissions(ip: str) -> bool:
         return False
 
 
+def print_catalog_context():
+    products = {sku: item for sku, item in CATALOG_PRODUCTS.items()
+                if item.get("categoria") == "impressao_3d"}
+    return {"produtos_3d": products, "print_ready": {sku for sku in products if _print_sales_enabled(sku)}}
+
+
+@app.get("/loja/3d")
+def print_catalog():
+    return render_template("catalogo_pagina.html", **print_catalog_context())
+
+
 @app.route("/")
 def index(*, form_values=None, form_errors=None):
     if "lead_csrf" not in session:
@@ -855,7 +868,7 @@ def index(*, form_values=None, form_errors=None):
         form_values=form_values or {},
         form_errors=form_errors or {},
         checkout_offers=CHECKOUT_OFFERS,
-        produtos_3d={sku: item for sku, item in CATALOG_PRODUCTS.items() if item.get('categoria') == 'impressao_3d'},
+        **print_catalog_context(),
         nfc_checkout_enabled=_nfc_checkout_enabled(),
         checkout_enabled=_checkout_enabled() or os.getenv("RAILWAY_ENVIRONMENT", "").strip().lower() == "preview",
         feedbacks=FEEDBACKS,
@@ -1154,7 +1167,8 @@ def print_product(sku):
     enabled = _print_sales_enabled(sku)
     def page(**kw):
         return render_template("comprar_3d.html", sku=sku, offer=offer, contacts=CONTACTS,
-                               csrf_token=session["print_csrf"], enabled=enabled, **kw), kw.get("status_code", 200), {"Cache-Control": "no-store, private"}
+                               csrf_token=session["print_csrf"], enabled=enabled, product=CATALOG_PRODUCTS[sku],
+                               freight_ready=config_for(sku) is not None, **kw), kw.get("status_code", 200), {"Cache-Control": "no-store, private"}
     if request.method == "GET":
         return page()
     if not secrets.compare_digest(request.form.get("csrf_token", ""), session["print_csrf"]):
@@ -1169,6 +1183,10 @@ def print_product(sku):
         return page(cep=cep, error="Escolha de 1 a 5 unidades.", status_code=422)
     quantity = int(quantity_raw)
     action = request.form.get("action")
+    if action == "contact":
+        message = (f"Olá, G Tech! Gostaria de {quantity} unidade(s) de {offer['title']}. "
+                   f"Meu CEP é {cep[:5]}-{cep[5:]}. Pode confirmar o total com frete e o prazo?")
+        return redirect("https://wa.me/5591986152222?" + urllib.parse.urlencode({"text": message}), code=303)
     if action == "quote":
         quotes = quote_correios(sku, cep, offer["cents"])
         if not quotes:
