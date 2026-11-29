@@ -70,3 +70,22 @@ def quote_correios(sku, destination, value_cents):
         return sorted(offers, key=lambda o: o["cents"])
     except (OSError, ValueError, TypeError, AttributeError, InvalidOperation):
         return []
+
+
+def lookup_cep(cep):
+    """Optional public CEP lookup; manual address entry remains available."""
+    if not isinstance(cep, str) or not re.fullmatch(r"\d{8}", cep):
+        return {}
+    request = urllib.request.Request("https://viacep.com.br/ws/" + cep + "/json/",
+        headers={"Accept": "application/json", "User-Agent": "G Tech checkout"})
+    try:
+        with urllib.request.urlopen(request, timeout=3) as reply:
+            result = json.loads(reply.read(16384))
+        if not isinstance(result, dict) or result.get("erro"):
+            return {}
+        return {field: result[key].strip()[:limit] for field, key, limit in (
+            ("street", "logradouro", 160), ("neighborhood", "bairro", 90),
+            ("city", "localidade", 90), ("state", "uf", 2))
+            if isinstance(result.get(key), str)}
+    except (OSError, ValueError, TypeError):
+        return {}
