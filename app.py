@@ -35,7 +35,7 @@ from flask import (
 )
 from flask_sqlalchemy import SQLAlchemy
 from itsdangerous import URLSafeTimedSerializer, BadSignature
-from shipping_3d import config_for, quote_correios
+from shipping_3d import config_for, quote_correios, lookup_cep
 from sqlalchemy import or_
 from sqlalchemy.exc import IntegrityError
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -1190,14 +1190,14 @@ def print_product(sku):
     if action == "quote":
         quotes = quote_correios(sku, cep, offer["cents"])
         if not quotes:
-            return page(cep=cep, error="Frete indisponível no momento. Nenhuma cobrança será realizada.", status_code=503)
+            return page(cep=cep, quantity=quantity, error="Frete indisponível no momento. Nenhuma cobrança será realizada. Você pode consultar a entrega pelo WhatsApp.", status_code=503)
         nonce = secrets.token_urlsafe(24)
         for q in quotes:
             q["cents"] *= quantity  # One separately packed and dispatched unit per parcel.
             q["token"] = _print_serializer().dumps({"sku": sku, "cep": cep, "cents": q["cents"],
                 "quantity": quantity, "name": q["name"], "days": q["days"],
                 "identity": session["checkout_identity"], "nonce": nonce})
-        return page(cep=cep, quotes=quotes, quantity=quantity)
+        return page(cep=cep, quotes=quotes, quantity=quantity, address=lookup_cep(cep) if enabled else {})
     if action != "pay" or not enabled:
         abort(503)
     if request.form.get("consentimento") != "yes" or request.form.get("termos") != "yes":
