@@ -707,7 +707,7 @@ def set_security_headers(response: Response) -> Response:
     # Chromium applies form-action to the 303 destination after a checkout POST.
     # Only this route needs to navigate to the hosted Mercado Pago checkout.
     form_destinations = "'self'"
-    if request.path.startswith("/comprar/"):
+    if request.path.startswith(("/comprar/", "/loja/3d/")):
         form_destinations += " https://www.mercadopago.com.br https://www.mercadopago.com"
     response.headers.setdefault("Content-Security-Policy", (
         "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; "
@@ -719,9 +719,9 @@ def set_security_headers(response: Response) -> Response:
     response.headers.setdefault(
         "Permissions-Policy", "camera=(), microphone=(), geolocation=()"
     )
-    if request.path == "/" or request.path.startswith(("/admin", "/pedido/", "/comprar/")) or request.path == "/obrigado":
+    if request.path == "/" or request.path.startswith(("/admin", "/pedido/", "/comprar/", "/loja/3d/")) or request.path == "/obrigado":
         response.headers["Cache-Control"] = "no-store, private"
-    if request.path.startswith(("/admin", "/pedido/", "/comprar/")) or request.path == "/obrigado":
+    if request.path.startswith(("/admin", "/pedido/", "/comprar/", "/loja/3d/")) or request.path == "/obrigado":
         response.headers["X-Robots-Tag"] = "noindex, nofollow"
     if os.getenv("RAILWAY_ENVIRONMENT", "").strip().lower() == "preview":
         response.headers["X-Robots-Tag"] = "noindex, nofollow, noarchive"
