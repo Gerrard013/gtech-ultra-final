@@ -1237,7 +1237,7 @@ class OfficialSiteTests(unittest.TestCase):
             db.session.commit()
         result=self.client.get("/pedido/"+order_id+"?retorno=sucesso")
         self.assertEqual(result.status_code,200)
-        self.assertIn(b"Aguardando",result.data)
+        self.assertIn("Não foi possível abrir o pagamento", result.get_data(as_text=True))
         with app.app_context():
             self.assertEqual(db.session.get(CheckoutOrder,order_id).status,"pending")
 
@@ -1393,7 +1393,7 @@ class OfficialSiteTests(unittest.TestCase):
                 return FakeHTTP(b'{"id":12345678}')
             captured.append(json.loads(req.data))
             return FakeHTTP(b'{"init_point":"https://www.mercadopago.com.br/checkout/v1/redirect?pref_id=TEST"}')
-        with patch("app._print_sales_enabled",return_value=True), patch("app.quote_correios",return_value=[{"name":"PAC","id":"1","cents":1090,"days":4}]), patch.dict(os.environ,{"MERCADOPAGO_ACCESS_TOKEN":"APP_USR-test","MERCADOPAGO_COLLECTOR_ID":"12345678"}), patch("urllib.request.urlopen",side_effect=fake):
+        with patch("app._print_sales_enabled",return_value=True), patch("app.quote_correios",return_value=[{"name":"PAC","id":"1","cents":5450,"days":4}]), patch.dict(os.environ,{"MERCADOPAGO_ACCESS_TOKEN":"APP_USR-test","MERCADOPAGO_COLLECTOR_ID":"12345678"}), patch("urllib.request.urlopen",side_effect=fake):
             self.client.get(path)
             with self.client.session_transaction() as sess:
                 csrf = sess["print_csrf"]
@@ -1419,6 +1419,135 @@ class OfficialSiteTests(unittest.TestCase):
             self.assertEqual(order.status,"pending")
             self.assertEqual(db.session.get(PrintShipment,order.id).freight_cents,5450)
         self.assertEqual(self.client.get("/admin/pedidos-3d").status_code,401)
+
+    def test_failed_checkout_is_recoverable_without_a_second_order(self):
+        from app import CheckoutOrder, CheckoutAttempt
+        with patch('app._checkout_enabled', return_value=True), patch('app._create_mercadopago_preference', side_effect=TimeoutError) as gateway:
+            page = self.client.get('/comprar/foto')
+            with self.client.session_transaction() as sess:
+                csrf = sess['checkout_csrf']
+            data = {'csrf_token': csrf, 'checkout_intent': self.checkout_nonce(page),
+                    'nome': 'Cliente Teste', 'whatsapp': '91982736418', 'consentimento': 'yes', 'termos': 'yes'}
+            response = self.client.post('/comprar/foto', data=data)
+            repeat = self.client.post('/comprar/foto', data=data)
+            self.assertEqual(response.location, repeat.location)
+            self.assertEqual(gateway.call_count, 1)
+            result = self.client.get(response.location).get_data(as_text=True)
+            self.assertIn('Não foi possível abrir o pagamento', result)
+            self.assertNotIn('Aguardando confirmação', result)
+            with app.app_context():
+                self.assertEqual(CheckoutOrder.query.one().status, 'checkout_unavailable')
+                self.assertEqual(CheckoutAttempt.query.count(), 1)
+
+    def test_resume_is_same_checkout_and_only_available_to_original_session(self):
+        from app import CheckoutOrder
+        destination = 'https://www.mercadopago.com.br/checkout/v1/redirect?pref_id=mock-resume'
+        with patch('app._checkout_enabled', return_value=True), patch('app._create_mercadopago_preference', return_value=destination) as gateway:
+            page = self.client.get('/comprar/foto')
+            with self.client.session_transaction() as sess:
+                csrf = sess['checkout_csrf']
+            data = {'csrf_token': csrf, 'checkout_intent': self.checkout_nonce(page),
+                    'nome': 'Cliente Teste', 'whatsapp': '91982736418', 'consentimento': 'yes', 'termos': 'yes'}
+            self.client.post('/comprar/foto', data=data)
+            with app.app_context():
+                order_id = CheckoutOrder.query.one().id
+            route = '/pedido/' + order_id
+            self.assertIn(destination, self.client.get(route).get_data(as_text=True))
+            self.assertNotIn(destination, app.test_client().get(route).get_data(as_text=True))
+            with app.app_context():
+                CheckoutOrder.query.one().status = 'approved'
+                db.session.commit()
+            self.assertNotIn(destination, self.client.get(route).get_data(as_text=True))
+            self.assertTrue(self.client.post('/comprar/foto', data=data).location.endswith(route))
+            self.assertEqual(gateway.call_count, 1)
+
+    def test_checkout_failure_cannot_overwrite_verified_payment(self):
+        import uuid
+        from app import CheckoutOrder, _mark_checkout_unavailable
+        with app.app_context():
+            lead = Lead(nome='Teste', whatsapp='91982736418', negocio='Teste', servico='foto', prazo='Teste', objetivo='Teste')
+            db.session.add(lead); db.session.flush()
+            order = CheckoutOrder(id=str(uuid.uuid4()), lead_id=lead.id, sku='foto', quantity=1, total_cents=1000, status='approved')
+            db.session.add(order); db.session.commit()
+            _mark_checkout_unavailable(order.id)
+            db.session.expire_all()
+            self.assertEqual(CheckoutOrder.query.one().status, 'approved')
+
+    def test_webhook_temporary_failure_requests_retry(self):
+        with patch('app._checkout_enabled', return_value=True), patch('app._verified_mercadopago_webhook', return_value=True), patch('app._reconcile_mercadopago_payment', side_effect=TimeoutError):
+            response = self.client.post('/webhooks/mercadopago?data.id=12345', json={'data': {'id': '12345'}})
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.headers['Retry-After'], '30')
+        self.assertEqual(response.json['status'], 'retry_required')
+
+    def test_3d_freight_failure_preserves_quantity_and_contact_option(self):
+        with patch('app.config_for', return_value=('test', '66033570', {})), patch('app.quote_correios', return_value=[]):
+            self.client.get('/loja/3d/rena_3d')
+            with self.client.session_transaction() as sess: csrf = sess['print_csrf']
+            response = self.client.post('/loja/3d/rena_3d', data={'csrf_token': csrf, 'action': 'quote', 'cep': '01001000', 'quantity': '4'})
+        self.assertEqual(response.status_code, 503)
+        html = response.get_data(as_text=True)
+        self.assertIn('value="4" selected', html)
+        self.assertIn('value="01001000"', html)
+        self.assertIn('Consultar entrega no WhatsApp', html)
+
+    def test_3d_invalid_inputs_do_not_quote_or_charge(self):
+        from app import CheckoutOrder
+        self.client.get('/loja/3d/kit_misto_3d')
+        with self.client.session_transaction() as sess: csrf = sess['print_csrf']
+        with patch('app.quote_correios') as quote, patch('app._create_mercadopago_preference') as gateway:
+            for data in [{'cep': '123', 'quantity': '1'}, {'cep': '01001000', 'quantity': '6'}, {'cep': '01001000', 'quantity': '-1'}]:
+                response = self.client.post('/loja/3d/kit_misto_3d', data={**data, 'csrf_token': csrf, 'action': 'quote'})
+                self.assertEqual(response.status_code, 422)
+            quote.assert_not_called(); gateway.assert_not_called()
+        with app.app_context(): self.assertEqual(CheckoutOrder.query.count(), 0)
+
+    def test_3d_address_validation_and_gateway_failure_preserve_one_order(self):
+        import html
+        from app import CheckoutOrder
+        route = '/loja/3d/kit_misto_3d'
+        with patch('app._print_sales_enabled', return_value=True), patch('app.lookup_cep', return_value={}), patch('app.quote_correios', return_value=[{'name':'PAC','id':'1','cents':2300,'days':5}]) as quote:
+            self.client.get(route)
+            with self.client.session_transaction() as sess: csrf = sess['print_csrf']
+            quoted = self.client.post(route, data={'csrf_token':csrf,'action':'quote','cep':'01001000','quantity':'2'})
+            quote.assert_called_once_with('kit_misto_3d', '01001000', 4990, 2)
+            token = html.unescape(re.search(r'<option value="([^"]+)">PAC', quoted.get_data(as_text=True)).group(1))
+            data = {'csrf_token':csrf,'action':'pay','cep':'01001000','quantity':'2','quote_token':token,
+                    'nome':'Cliente Teste','whatsapp':'91982736418','street':'Rua Teste','number':'10',
+                    'neighborhood':'Centro','city':'São Paulo','state':'SP','complement':'Sala 3','consentimento':'yes','termos':'yes'}
+            invalid = self.client.post(route, data={**data,'whatsapp':'123'})
+            self.assertEqual(invalid.status_code, 422)
+            self.assertIn('value="Rua Teste"', invalid.get_data(as_text=True))
+            self.assertIn('value="10"', invalid.get_data(as_text=True))
+            self.assertIn('value="Sala 3"', invalid.get_data(as_text=True))
+            with patch('app._create_mercadopago_preference', side_effect=TimeoutError) as gateway:
+                response = self.client.post(route, data=data)
+                repeat = self.client.post(route, data=data)
+                self.assertEqual(response.location, repeat.location)
+                self.assertEqual(gateway.call_count, 1)
+            with app.app_context():
+                order = CheckoutOrder.query.one()
+                self.assertEqual(order.total_cents, 12280)
+                self.assertEqual(order.status, 'checkout_unavailable')
+            self.assertIn('Não foi possível abrir o pagamento', self.client.get(response.location).get_data(as_text=True))
+
+    def test_order_dashboard_requires_auth_and_does_not_mark_payment(self):
+        import uuid
+        from app import CheckoutOrder
+        self.assertEqual(self.client.get('/admin/pedidos').status_code, 401)
+        with app.app_context():
+            lead = Lead(nome='Cliente Painel', whatsapp='91982736418', negocio='Teste', servico='foto', prazo='Teste', objetivo='Teste')
+            db.session.add(lead); db.session.flush()
+            db.session.add(CheckoutOrder(id=str(uuid.uuid4()), lead_id=lead.id, sku='foto', quantity=1, total_cents=1000, status='pending'))
+            db.session.commit()
+        authorization = 'Basic ' + base64.b64encode(b'ci-admin:ci-password-for-tests-only').decode()
+        response = self.client.get('/admin/pedidos', headers={'Authorization': authorization})
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('Cliente Painel', response.get_data(as_text=True))
+        self.assertIn('Abertura do pagamento indisponível', response.get_data(as_text=True))
+        self.assertIn('no-store', response.headers['Cache-Control'])
+        self.assertIn('noindex', response.headers['X-Robots-Tag'])
+        with app.app_context(): self.assertEqual(CheckoutOrder.query.one().status, 'pending')
 
     def test_privacy_thanks_and_sitemap(self):
         self.assertEqual(self.client.get("/privacidade").status_code, 200)
