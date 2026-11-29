@@ -6,13 +6,18 @@ import urllib.request
 from decimal import Decimal, InvalidOperation
 
 ENDPOINT = "https://melhorenvio.com.br/api/v2/me/shipment/calculate"
+# Conservative shipping class, not measured product dimensions. Weight in kg.
+SMALL_PARCEL = {"height": 15.0, "width": 15.0, "length": 15.0, "weight": 0.5}
 
 def config_for(sku):
     token = os.getenv("GTECH_MELHOR_ENVIO_TOKEN", "").strip()
     cep = re.sub(r"\D", "", os.getenv("GTECH_SHIPPING_ORIGIN_CEP", ""))
     try:
         parcels = json.loads(os.getenv("GTECH_3D_PARCELS_JSON", "{}"))
-        parcel = parcels[sku]
+        confirmed = {x.strip() for x in os.getenv("GTECH_3D_SMALL_PARCEL_SKUS", "").split(",") if x.strip()}
+        parcel = parcels.get(sku, SMALL_PARCEL if sku in confirmed else None)
+        if parcel is None:
+            return None
         dimensions = {key: float(parcel[key]) for key in ("height", "width", "length", "weight")}
         if not all(0 < v <= 100 for v in dimensions.values()) or dimensions["weight"] > 30:
             return None
