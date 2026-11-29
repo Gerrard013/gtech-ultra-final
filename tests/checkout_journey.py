@@ -67,7 +67,7 @@ with tempfile.TemporaryDirectory(prefix="gtech-checkout-journey-") as tmp:
                     assert f"R$ {cents/100:.2f}".replace('.', ',') in page.locator('body').inner_text()
                     assert page.locator('input[name="street"]').input_value() == 'Rua Teste'
                 else:
-                    assert page.locator('.checkout-total strong').inner_text() == 'R$ ' + f'{cents/100:.2f}'.replace('.', ',')
+                    assert page.locator('.checkout-total strong').inner_text().replace('\u00a0', ' ') == 'R$ ' + f'{cents/100:.2f}'.replace('.', ',')
                 assert page.evaluate("document.documentElement.scrollWidth-window.innerWidth") <= 3
                 page.screenshot(path=str(DEST / f"{label}_checkout_live_layout.png"),full_page=True)
                 page.locator('input[name="nome"]').fill('Cliente de teste isolado')
