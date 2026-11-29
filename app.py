@@ -822,6 +822,7 @@ def index(*, form_values=None, form_errors=None):
         form_values=form_values or {},
         form_errors=form_errors or {},
         checkout_offers=CHECKOUT_OFFERS,
+        produtos_3d={sku: item for sku, item in CATALOG_PRODUCTS.items() if item.get('categoria') == 'impressao_3d'},
         nfc_checkout_enabled=_nfc_checkout_enabled(),
         checkout_enabled=_checkout_enabled() or os.getenv("RAILWAY_ENVIRONMENT", "").strip().lower() == "preview",
         feedbacks=FEEDBACKS,
