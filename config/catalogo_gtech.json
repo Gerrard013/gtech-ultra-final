@@ -52,7 +52,25 @@
       "checkout_direto": false,
       "observacao": "Decoração natalina produzida em impressão 3D. Confirme disponibilidade, prazo e frete antes de pagar.",
       "categoria": "impressao_3d",
-      "status": "consulta"
+      "status": "consulta",
+      "producao": {
+        "altura_mm": 120,
+        "unidades_fatiamento": 3,
+        "filamento_pecas_g": 104.56,
+        "filamento_suportes_g": 23.17,
+        "filamento_total_g": 127.73,
+        "tempo_minutos": 503,
+        "fonte": "Fatiamento informado em 26/11/2026; medidas e peso embalado pendentes de aferição."
+      },
+      "envio": {
+        "peso_liquido_estimado_g": 34.8533333333,
+        "peso_embalado_g": null,
+        "comprimento_embalagem_cm": null,
+        "largura_embalagem_cm": null,
+        "altura_embalagem_cm": null,
+        "origem": "Belém/PA",
+        "cep_origem": null
+      }
     },
     "boneco_neve_3d": {
       "titulo": "Boneco de neve articulado",
