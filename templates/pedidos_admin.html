@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pedidos e pagamentos | G Tech</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+<style>body{background:#071120;color:#e5edf7;font-family:Arial,sans-serif;font-size:16px}main{max-width:1100px;margin:32px auto;padding:20px}a{color:#77dded}article{padding:24px;margin:20px 0;border:1px solid #3c526d;border-radius:16px;background:#122238}dl{display:grid;grid-template-columns:minmax(120px,1fr) 3fr;gap:10px}dd{margin:0;overflow-wrap:anywhere}dt{color:#abc0d5}h2{font-size:22px}small{font-size:14px}nav{display:flex;gap:24px;flex-wrap:wrap}.notice{padding:16px;border-left:4px solid #77dded}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-family:inherit}@media(max-width:600px){main{padding:12px}article{padding:16px}dl{grid-template-columns:1fr}dt{margin-top:10px}}</style></head>
+<body><main><nav><a href="{{ url_for('admin_leads') }}">Leads</a><a href="https://web-production-846ce.up.railway.app/" rel="noreferrer">Abrir CRM</a><a href="{{ url_for('print_catalog') }}">Catálogo 3D</a></nav>
+<h1>Pedidos e pagamentos</h1><p class="notice">Acompanhe o registro original de cada pedido. Produza e entregue somente após pagamento confirmado. As mudanças operacionais são acompanhadas no CRM; esta tela não altera pagamentos.</p>
+<p>{{ orders.total }} pedido(s) registrado(s). Página {{ orders.page }}.</p>
+{% for order in orders.items %}{% set lead = leads.get(order.lead_id) %}{% set shipment = shipments.get(order.id) %}{% set payments = receipts.get(order.id, []) %}
+<article><h2>{{ products.get(order.sku, {}).get('titulo', order.sku) }}</h2><small>{{ order.id }} · {{ order.created_at.strftime('%d/%m/%Y %H:%M') }} UTC</small>
+<dl><dt>Cliente</dt><dd>{{ lead.nome if lead else 'Cadastro indisponível' }}</dd>
+<dt>WhatsApp</dt><dd>{{ lead.whatsapp if lead else '' }}</dd>
+<dt>Quantidade / total</dt><dd>{{ order.quantity }} unidade(s) · R$ {{ '%.2f'|format(order.total_cents / 100)|replace('.', ',') }}</dd>
+<dt>Pagamento</dt><dd>{% if order.status == 'pending' and not order.checkout_url %}Abertura do pagamento indisponível{% else %}{{ labels.get(order.status, 'Em conferência') }}{% endif %}</dd>
+<dt>Registro no CRM</dt><dd>{% if payments %}{% for payment in payments %}Pagamento {{ payment.payment_id }}: {{ 'sincronizado' if payment.delivered_revision == payment.revision else 'sincronização pendente; nova tentativa automática' }}<br>{% endfor %}{% else %}Sem notificação de pagamento autenticada. Não representa receita confirmada.{% endif %}</dd>
+{% if shipment %}<dt>Frete</dt><dd>{{ shipment.service }} · R$ {{ '%.2f'|format(shipment.freight_cents / 100)|replace('.', ',') }} · {{ shipment.delivery_days }} dias úteis de transporte após a postagem</dd><dt>Endereço 3D</dt><dd>CEP {{ shipment.cep }}<pre>{{ shipment.address }}</pre></dd>{% elif order.sku == 'nfc' %}<dt>Entrega NFC</dt><dd>Consulte a fila Vendas NFC no CRM.</dd>{% endif %}</dl>
+<a href="{{ url_for('payment_result', order_id=order.id) }}">Ver situação do pedido</a></article>
+{% else %}<p>Nenhum pedido registrado.</p>{% endfor %}
+<nav>{% if orders.has_prev %}<a href="{{ url_for('admin_orders', page=orders.prev_num) }}">Página anterior</a>{% endif %}{% if orders.has_next %}<a href="{{ url_for('admin_orders', page=orders.next_num) }}">Próxima página</a>{% endif %}</nav></main></body></html>

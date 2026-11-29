@@ -379,9 +379,18 @@ def _previous_checkout_attempt(intent_hash: str):
     order = db.session.get(CheckoutOrder, attempt.order_id)
     if order is None:
         return Response("Pedido em conferência. Entre em contato com a G Tech.", 409)
-    if order.checkout_url and _is_mercadopago_link(order.checkout_url):
+    session["last_checkout_order"] = order.id
+    if (order.status in {"pending", "rejected"} and order.checkout_url
+            and _is_mercadopago_link(order.checkout_url)):
         return redirect(order.checkout_url, code=303)
     return redirect(url_for("payment_result", order_id=order.id), code=303)
+
+
+def _mark_checkout_unavailable(order_id):
+    """Record creation failure without overwriting a concurrent gateway receipt."""
+    CheckoutOrder.query.filter_by(id=order_id, status="pending", checkout_url=None).update(
+        {"status": "checkout_unavailable"}, synchronize_session=False)
+    db.session.commit()
 
 
 def _checkout_form_error(sku, offer, preview_only, enabled, values, errors, csrf_token, status_code=422):
@@ -1188,12 +1197,11 @@ def print_product(sku):
                    f"Meu CEP é {cep[:5]}-{cep[5:]}. Pode confirmar o total com frete e o prazo?")
         return redirect("https://wa.me/5591986152222?" + urllib.parse.urlencode({"text": message}), code=303)
     if action == "quote":
-        quotes = quote_correios(sku, cep, offer["cents"])
+        quotes = quote_correios(sku, cep, offer["cents"], quantity)
         if not quotes:
             return page(cep=cep, quantity=quantity, error="Frete indisponível no momento. Nenhuma cobrança será realizada. Você pode consultar a entrega pelo WhatsApp.", status_code=503)
         nonce = secrets.token_urlsafe(24)
         for q in quotes:
-            q["cents"] *= quantity  # One separately packed and dispatched unit per parcel.
             q["token"] = _print_serializer().dumps({"sku": sku, "cep": cep, "cents": q["cents"],
                 "quantity": quantity, "name": q["name"], "days": q["days"],
                 "identity": session["checkout_identity"], "nonce": nonce})
@@ -1206,14 +1214,16 @@ def print_product(sku):
     try:
         q = _print_serializer().loads(token, max_age=600)
     except BadSignature:
-        return page(cep=cep, error="Cotação vencida. Consulte o frete novamente.", status_code=422)
+        return page(cep=cep, quantity=quantity, error="Cotação vencida. Consulte o frete novamente.", status_code=422)
     if q.get("sku") != sku or q.get("cep") != cep or q.get("identity") != session["checkout_identity"] or q.get("quantity") != quantity:
         abort(400)
     name = clean_text(request.form.get("nome"), 100)
     phone = normalize_mobile(clean_text(request.form.get("whatsapp"), 40))
     fields = {k: clean_text(request.form.get(k), 160) for k in ("street", "number", "neighborhood", "city", "state", "complement")}
     if len(name) < 2 or not phone or not all(fields[k] for k in ("street", "number", "neighborhood", "city", "state")) or not re.fullmatch("[A-Za-z]{2}", fields["state"]):
-        return page(cep=cep, error="Revise seus dados e faça uma nova cotação.", status_code=422)
+        return page(cep=cep, quantity=quantity, quotes=[{**q, "token": token}], address=fields,
+                    customer={"nome": name, "whatsapp": clean_text(request.form.get("whatsapp"), 40)},
+                    error="Revise nome, WhatsApp e endereço. Seus dados e o frete foram preservados.", status_code=422)
     intent_hash = hashlib.sha256(("print:" + q["nonce"]).encode()).hexdigest()
     existing = _previous_checkout_attempt(intent_hash)
     if existing is not None:
@@ -1239,6 +1249,7 @@ def print_product(sku):
         if old is not None:
             return old
         abort(409)
+    session["last_checkout_order"] = order.id
     try:
         order.checkout_url = _create_mercadopago_preference(order, offer["title"])
         db.session.commit()
@@ -1247,6 +1258,7 @@ def print_product(sku):
     except Exception as exc:
         db.session.rollback()
         app.logger.warning("Checkout 3D gateway failure: %s", type(exc).__name__)
+        _mark_checkout_unavailable(order.id)
         return redirect(url_for("payment_result", order_id=order.id), code=303)
 
 
@@ -1259,6 +1271,30 @@ def admin_print_orders():
                          "cep": shipment.cep, "endereco": json.loads(shipment.address),
                          "servico": shipment.service, "prazo_transporte_dias": shipment.delivery_days}
                         for order, shipment in rows]}, 200, {"Cache-Control": "no-store, private"}
+
+
+@app.get("/admin/pedidos")
+@requires_auth
+def admin_orders():
+    """Read-only operational fallback; payment status is never edited here."""
+    page = request.args.get("page", 1, type=int)
+    orders = CheckoutOrder.query.order_by(CheckoutOrder.created_at.desc()).paginate(
+        page=max(1, page), per_page=50, error_out=False)
+    ids = [order.id for order in orders.items]
+    leads = {lead.id: lead for lead in Lead.query.filter(
+        Lead.id.in_([order.lead_id for order in orders.items])).all()} if ids else {}
+    shipments = {row.order_id: row for row in PrintShipment.query.filter(
+        PrintShipment.order_id.in_(ids)).all()} if ids else {}
+    receipts = defaultdict(list)
+    for row in (CheckoutPaymentDelivery.query.filter(CheckoutPaymentDelivery.order_id.in_(ids)).all() if ids else []):
+        receipts[row.order_id].append(row)
+    labels = {"pending": "Aguardando pagamento", "approved": "Pagamento confirmado",
+              "in_process": "Pagamento em análise", "authorized": "Aguardando captura",
+              "rejected": "Pagamento recusado", "cancelled": "Cancelado", "refunded": "Estornado",
+              "in_mediation": "Em disputa", "charged_back": "Em contestação",
+              "checkout_unavailable": "Abertura do pagamento indisponível"}
+    return render_template("pedidos_admin.html", orders=orders, leads=leads, shipments=shipments,
+                           receipts=receipts, labels=labels, products=CATALOG_PRODUCTS)
 
 
 @app.route("/comprar/<sku>", methods=["GET", "POST"])
@@ -1388,6 +1424,7 @@ def checkout_product(sku: str):
         db.session.commit()
         persisted = True
         stock_reserved = sku == "nfc"
+        session["last_checkout_order"] = order.id
         gateway_url = _create_mercadopago_preference(order, offer["title"])
         order.checkout_url = gateway_url
         db.session.commit()
@@ -1436,6 +1473,8 @@ def checkout_product(sku: str):
                 sku, offer, preview_only, checkout_enabled, values,
                 {"checkout_error": "O pedido não foi salvo. Revise os dados e tente novamente."},
                 session["checkout_csrf"], status_code=503)
+        if sku != "nfc":
+            _mark_checkout_unavailable(order.id)
         return redirect(url_for("payment_result", order_id=order.id))
 
 
@@ -1456,7 +1495,9 @@ def gtech_mercadopago_webhook():
         if _reconcile_mercadopago_payment(payment_id):
             return {"status": "received"}, 200
     except Exception as exc:
+        db.session.rollback()
         app.logger.warning("Mercado Pago: webhook sem conciliação: %s", type(exc).__name__)
+        return {"status": "retry_required"}, 503, {"Retry-After": "30"}
     return {"status": "pending_verification"}, 202
 
 
@@ -1478,7 +1519,10 @@ def payment_result(order_id: str):
             _reconcile_mercadopago_payment(payment_id, order_id=order_id)
         except Exception as exc:
             app.logger.info("Mercado Pago: pagamento em verificação: %s", type(exc).__name__)
-    return render_template("pedido.html", order=order, contacts=CONTACTS)
+    resume_url = (order.checkout_url if session.get("last_checkout_order") == order.id
+                  and order.status in {"pending", "rejected"}
+                  and order.checkout_url and _is_mercadopago_link(order.checkout_url) else None)
+    return render_template("pedido.html", order=order, contacts=CONTACTS, resume_url=resume_url)
 
 
 @app.route("/obrigado")

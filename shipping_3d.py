@@ -29,16 +29,18 @@ def config_for(sku):
     except (ValueError, TypeError, KeyError, OverflowError):
         return None
 
-def quote_correios(sku, destination, value_cents):
-    """Quote exactly one verified packed unit. Returns no offer on provider failure."""
-    if not re.fullmatch(r"\d{8}", destination) or not isinstance(value_cents, int) or value_cents <= 0:
+def quote_correios(sku, destination, value_cents, quantity=1):
+    """Quote every verified parcel together; never multiply an estimated freight."""
+    if (not isinstance(destination, str) or not re.fullmatch(r"\d{8}", destination)
+            or not isinstance(value_cents, int) or isinstance(value_cents, bool) or value_cents <= 0
+            or not isinstance(quantity, int) or isinstance(quantity, bool) or not 1 <= quantity <= 5):
         return []
     cfg = config_for(sku)
     if not cfg:
         return []
     token, origin, parcel = cfg
     body = {"from": {"postal_code": origin}, "to": {"postal_code": destination},
-            "volumes": [{**parcel, "insurance": value_cents / 100}],
+            "volumes": [{**parcel, "insurance": value_cents / 100} for _ in range(quantity)],
             "options": {"receipt": False, "own_hand": False},
             "services": "1,2"}
     request = urllib.request.Request(ENDPOINT, data=json.dumps(body).encode(), method="POST",
