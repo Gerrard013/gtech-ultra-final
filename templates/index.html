@@ -158,6 +158,7 @@
           <h3>{{ item.titulo }}</h3>
           <p>{{ item.observacao }}</p>
           <p class="service-price">{{ item.preco_exibicao }}</p>
+          {% if item.preco_centavos and item.status != 'em_breve' %}<a class="btn btn-solid offer-cta" href="{{ url_for('print_product',sku=sku) }}">Consultar frete por CEP ↗</a>{% endif %}
           <a class="btn btn-solid offer-cta" href="https://wa.me/5591986152222?text={{ ('Olá, G Tech! Tenho interesse em ' ~ item.titulo ~ '. Gostaria de confirmar disponibilidade, entrega e pagamento.')|urlencode }}" target="_blank" rel="noopener noreferrer">{{ 'Consultar lançamento' if item.status == 'em_breve' else 'Consultar pedido e frete' }} ↗</a>
         </article>
         {% endfor %}

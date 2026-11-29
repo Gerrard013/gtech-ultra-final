@@ -34,6 +34,8 @@ from flask import (
     url_for,
 )
 from flask_sqlalchemy import SQLAlchemy
+from itsdangerous import URLSafeTimedSerializer, BadSignature
+from shipping_3d import config_for, quote_correios
 from sqlalchemy import or_
 from sqlalchemy.exc import IntegrityError
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -160,6 +162,18 @@ class CheckoutOrder(db.Model):
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
 
+class PrintShipment(db.Model):
+    """Private shipping and server-quoted freight for one physical order."""
+    __tablename__ = "gtech_print_shipments"
+    order_id = db.Column(db.String(36), db.ForeignKey("gtech_checkout_orders.id"), primary_key=True)
+    cep = db.Column(db.String(8), nullable=False)
+    address = db.Column(db.Text, nullable=False)
+    service = db.Column(db.String(20), nullable=False)
+    freight_cents = db.Column(db.Integer, nullable=False)
+    delivery_days = db.Column(db.Integer, nullable=False)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
 class CheckoutAttempt(db.Model):
     """A signed checkout form nonce can create at most one order."""
     __tablename__ = "gtech_checkout_attempts"
@@ -265,6 +279,20 @@ for _sku, _item in CATALOG_PRODUCTS.items():
             "description": _item.get("observacao", ""),
             "max_quantity": _item.get("quantidade_maxima_pedido", 1),
         }
+
+
+PRINT_OFFERS = {
+    sku: {"title": item["titulo"], "cents": item["preco_centavos"], "max_quantity": 5}
+    for sku, item in CATALOG_PRODUCTS.items()
+    if item.get("categoria") == "impressao_3d" and isinstance(item.get("preco_centavos"), int)
+    and item["preco_centavos"] > 0 and item.get("status") != "em_breve"
+}
+
+
+def _print_sales_enabled(sku):
+    return (sku in PRINT_OFFERS and _checkout_enabled() and config_for(sku) is not None
+            and os.getenv("GTECH_3D_CHECKOUT_ENABLED", "false").lower() == "true"
+            and sku in os.getenv("GTECH_3D_SALES_SKUS", "").split(","))
 
 
 def _mp_credentials_ready() -> bool:
@@ -430,10 +458,14 @@ def _create_mercadopago_preference(order: CheckoutOrder, title: str) -> str:
     if not expected_collector or str(merchant.get("id") or "") != expected_collector:
         raise RuntimeError("A conta recebedora do Mercado Pago não corresponde ao CNPJ configurado")
     # Defence in depth: never trust amounts or quantities copied from forms/DB.
-    if order.sku not in CHECKOUT_OFFERS:
+    offer = CHECKOUT_OFFERS.get(order.sku) or PRINT_OFFERS.get(order.sku)
+    if not offer:
         raise ValueError("Produto não autorizado")
-    offer = CHECKOUT_OFFERS[order.sku]
-    if (_parse_checkout_quantity(order.sku, str(order.quantity)) != order.quantity
+    shipment = db.session.get(PrintShipment, order.id) if order.sku in PRINT_OFFERS else None
+    if order.sku in PRINT_OFFERS:
+        if not shipment or not 1 <= order.quantity <= 5 or shipment.freight_cents <= 0 or order.total_cents != order.quantity * offer["cents"] + shipment.freight_cents:
+            raise ValueError("Pedido físico ou frete divergente")
+    elif (_parse_checkout_quantity(order.sku, str(order.quantity)) != order.quantity
             or order.total_cents != order.quantity * offer["cents"]):
         raise ValueError("Quantidade ou valor de pedido divergente")
     base = PUBLIC_SITE_URL
@@ -445,7 +477,8 @@ def _create_mercadopago_preference(order: CheckoutOrder, title: str) -> str:
         "unit_price": offer["cents"] / 100,
     }
     payload = {
-        "items": [item],
+        "items": [item] + ([{"id": "frete", "title": "Frete " + shipment.service, "quantity": 1,
+                            "currency_id": "BRL", "unit_price": shipment.freight_cents / 100}] if shipment else []),
         "external_reference": "GTECH-" + order.id,
         "notification_url": base + "/webhooks/mercadopago",
         "back_urls": {
@@ -674,7 +707,7 @@ def set_security_headers(response: Response) -> Response:
     # Chromium applies form-action to the 303 destination after a checkout POST.
     # Only this route needs to navigate to the hosted Mercado Pago checkout.
     form_destinations = "'self'"
-    if request.path.startswith("/comprar/"):
+    if request.path.startswith(("/comprar/", "/loja/3d/")):
         form_destinations += " https://www.mercadopago.com.br https://www.mercadopago.com"
     response.headers.setdefault("Content-Security-Policy", (
         "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; "
@@ -686,9 +719,9 @@ def set_security_headers(response: Response) -> Response:
     response.headers.setdefault(
         "Permissions-Policy", "camera=(), microphone=(), geolocation=()"
     )
-    if request.path == "/" or request.path.startswith(("/admin", "/pedido/", "/comprar/")) or request.path == "/obrigado":
+    if request.path == "/" or request.path.startswith(("/admin", "/pedido/", "/comprar/", "/loja/3d/")) or request.path == "/obrigado":
         response.headers["Cache-Control"] = "no-store, private"
-    if request.path.startswith(("/admin", "/pedido/", "/comprar/")) or request.path == "/obrigado":
+    if request.path.startswith(("/admin", "/pedido/", "/comprar/", "/loja/3d/")) or request.path == "/obrigado":
         response.headers["X-Robots-Tag"] = "noindex, nofollow"
     if os.getenv("RAILWAY_ENVIRONMENT", "").strip().lower() == "preview":
         response.headers["X-Robots-Tag"] = "noindex, nofollow, noarchive"
@@ -953,7 +986,7 @@ def sync_payment_to_crm(payment_id: str) -> bool:
         "siteOrderId": order.id, "siteLeadId": lead.id, "paymentId": payment_id,
         "externalReference": "GTECH-" + order.id, "amountCents": order.total_cents,
         "currency": "BRL", "payerName": lead.nome, "phone": mobile,
-        "productSlug": order.sku, "productTitle": CHECKOUT_OFFERS[order.sku]["title"],
+        "productSlug": order.sku, "productTitle": (CHECKOUT_OFFERS.get(order.sku) or PRINT_OFFERS[order.sku])["title"],
         "quantity": order.quantity, "status": delivery.status,
         "privacyVersion": evidence.privacy_version, "termsVersion": evidence.terms_version,
     }
@@ -1103,6 +1136,111 @@ def create_lead():
     sync_lead_to_crm(lead, cidade)
     return redirect(url_for("thanks"))
 
+
+
+def _print_serializer():
+    return URLSafeTimedSerializer(app.secret_key, salt="gtech-print-freight-v1")
+
+
+@app.route("/loja/3d/<sku>", methods=["GET", "POST"])
+def print_product(sku):
+    offer = PRINT_OFFERS.get(sku)
+    if not offer:
+        abort(404)
+    if "print_csrf" not in session:
+        session["print_csrf"] = secrets.token_urlsafe(32)
+    if "checkout_identity" not in session:
+        session["checkout_identity"] = secrets.token_urlsafe(24)
+    enabled = _print_sales_enabled(sku)
+    def page(**kw):
+        return render_template("comprar_3d.html", sku=sku, offer=offer, contacts=CONTACTS,
+                               csrf_token=session["print_csrf"], enabled=enabled, **kw), kw.get("status_code", 200), {"Cache-Control": "no-store, private"}
+    if request.method == "GET":
+        return page()
+    if not secrets.compare_digest(request.form.get("csrf_token", ""), session["print_csrf"]):
+        abort(400)
+    if excessive_lead_submissions("print:" + (request.remote_addr or "unknown")):
+        abort(429)
+    cep = re.sub(r"\D", "", request.form.get("cep", "")[:20])
+    if not re.fullmatch(r"[0-9]{8}", cep):
+        return page(error="Informe um CEP com oito dígitos.", status_code=422)
+    quantity_raw = request.form.get("quantity", "1")
+    if not re.fullmatch(r"[1-5]", quantity_raw):
+        return page(cep=cep, error="Escolha de 1 a 5 unidades.", status_code=422)
+    quantity = int(quantity_raw)
+    action = request.form.get("action")
+    if action == "quote":
+        quotes = quote_correios(sku, cep, offer["cents"])
+        if not quotes:
+            return page(cep=cep, error="Frete indisponível no momento. Nenhuma cobrança será realizada.", status_code=503)
+        nonce = secrets.token_urlsafe(24)
+        for q in quotes:
+            q["cents"] *= quantity  # One separately packed and dispatched unit per parcel.
+            q["token"] = _print_serializer().dumps({"sku": sku, "cep": cep, "cents": q["cents"],
+                "quantity": quantity, "name": q["name"], "days": q["days"],
+                "identity": session["checkout_identity"], "nonce": nonce})
+        return page(cep=cep, quotes=quotes, quantity=quantity)
+    if action != "pay" or not enabled:
+        abort(503)
+    if request.form.get("consentimento") != "yes" or request.form.get("termos") != "yes":
+        abort(400)
+    token = request.form.get("quote_token", "")
+    try:
+        q = _print_serializer().loads(token, max_age=600)
+    except BadSignature:
+        return page(cep=cep, error="Cotação vencida. Consulte o frete novamente.", status_code=422)
+    if q.get("sku") != sku or q.get("cep") != cep or q.get("identity") != session["checkout_identity"] or q.get("quantity") != quantity:
+        abort(400)
+    name = clean_text(request.form.get("nome"), 100)
+    phone = normalize_mobile(clean_text(request.form.get("whatsapp"), 40))
+    fields = {k: clean_text(request.form.get(k), 160) for k in ("street", "number", "neighborhood", "city", "state", "complement")}
+    if len(name) < 2 or not phone or not all(fields[k] for k in ("street", "number", "neighborhood", "city", "state")) or not re.fullmatch("[A-Za-z]{2}", fields["state"]):
+        return page(cep=cep, error="Revise seus dados e faça uma nova cotação.", status_code=422)
+    intent_hash = hashlib.sha256(("print:" + q["nonce"]).encode()).hexdigest()
+    existing = _previous_checkout_attempt(intent_hash)
+    if existing is not None:
+        return existing
+    # Each unit is dispatched separately; never use client-provided prices.
+    lead = Lead(nome=name, whatsapp=phone, negocio="Cliente de checkout", servico=offer["title"],
+                prazo="A combinar", objetivo="Pedido G Tech: " + offer["title"], origem="checkout_gtech")
+    order = CheckoutOrder(id=str(uuid.uuid4()), sku=sku, quantity=quantity, total_cents=quantity * offer["cents"] + q["cents"], status="pending")
+    try:
+        db.session.add(lead)
+        db.session.flush()
+        order.lead_id = lead.id
+        db.session.add(order)
+        db.session.flush()
+        db.session.add(PrintShipment(order_id=order.id, cep=cep, address=json.dumps(fields, ensure_ascii=False),
+                                     service=q["name"], freight_cents=q["cents"], delivery_days=q["days"]))
+        db.session.add(CheckoutAttempt(token_hash=intent_hash, order_id=order.id))
+        db.session.add(ConsentEvidence(lead_id=lead.id, purpose="checkout", privacy_version="2026-11-16", terms_version="2026-11-16"))
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        old = _previous_checkout_attempt(intent_hash)
+        if old is not None:
+            return old
+        abort(409)
+    try:
+        order.checkout_url = _create_mercadopago_preference(order, offer["title"])
+        db.session.commit()
+        session["last_checkout_order"] = order.id
+        return redirect(order.checkout_url, code=303)
+    except Exception as exc:
+        db.session.rollback()
+        app.logger.warning("Checkout 3D gateway failure: %s", type(exc).__name__)
+        return redirect(url_for("payment_result", order_id=order.id), code=303)
+
+
+@app.get("/admin/pedidos-3d")
+@requires_auth
+def admin_print_orders():
+    rows = db.session.query(CheckoutOrder, PrintShipment).join(PrintShipment, PrintShipment.order_id == CheckoutOrder.id).order_by(CheckoutOrder.created_at.desc()).limit(100).all()
+    return {"pedidos": [{"id": order.id, "produto": order.sku, "quantidade": order.quantity, "status": order.status,
+                         "total_centavos": order.total_cents, "frete_centavos": shipment.freight_cents,
+                         "cep": shipment.cep, "endereco": json.loads(shipment.address),
+                         "servico": shipment.service, "prazo_transporte_dias": shipment.delivery_days}
+                        for order, shipment in rows]}, 200, {"Cache-Control": "no-store, private"}
 
 
 @app.route("/comprar/<sku>", methods=["GET", "POST"])
