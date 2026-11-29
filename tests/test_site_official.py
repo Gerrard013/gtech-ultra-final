@@ -922,7 +922,19 @@ class OfficialSiteTests(unittest.TestCase):
     def test_single_catalog_prices_match_display_and_checkout(self):
         from app import CHECKOUT_OFFERS, CATALOGO_GTECH
         products=CATALOGO_GTECH["produtos"]
-        self.assertEqual(len(products), 6)
+        self.assertEqual(set(products), {"nfc", "site", "google", "cardapio", "foto", "automacao",
+                                         "rena_3d", "boneco_neve_3d", "hiena_3d", "organizador_3d", "suporte_controle_3d"})
+        self.assertEqual(products["rena_3d"]["preco_centavos"], 2490)
+        for sku in ("rena_3d", "boneco_neve_3d", "hiena_3d", "organizador_3d", "suporte_controle_3d"):
+            self.assertEqual(products[sku]["categoria"], "impressao_3d")
+            self.assertFalse(products[sku]["checkout_direto"])
+            self.assertEqual(self.client.get("/comprar/" + sku).status_code, 404)
+        page = self.client.get("/").get_data(as_text=True)
+        self.assertIn('id="impressao-3d"', page)
+        self.assertIn("R$ 24,90", page)
+        for sku in ("rena_3d", "boneco_neve_3d", "hiena_3d", "organizador_3d", "suporte_controle_3d"):
+            self.assertIn('id="' + sku + '"', page)
+            self.assertIn(products[sku]["titulo"], page)
         self.assertEqual(products["nfc"]["preco_centavos"], 7999)
         self.assertEqual(products["site"]["preco_centavos"], 50000)
         self.assertEqual(products["foto"]["preco_centavos"], 1000)
