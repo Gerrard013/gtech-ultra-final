@@ -64,6 +64,7 @@
       </a>
       <nav class="main-nav" id="menu-links" aria-label="Menu principal">
         <a href="#comprar">Comprar</a>
+        <a href="#impressao-3d">Impressão 3D</a>
         <a href="#solucoes">Soluções</a>
         <a href="#projetos">Projetos</a>
         <a href="#contato">Contato</a>
@@ -148,6 +149,21 @@
       </div>
     </section>
 
+    <section id="impressao-3d" class="section wrap shop-section" aria-labelledby="impressao-3d-title">
+      <div class="section-head"><div><span class="eyebrow">G TECH / FABRICAÇÃO DIGITAL</span><h2 id="impressao-3d-title">Impressão 3D</h2></div><p>Decoração, peças articuladas e acessórios. Confirme disponibilidade, prazo e entrega antes do pagamento.</p></div>
+      <div class="faq-grid">
+        {% for sku, item in produtos_3d.items() %}
+        <article class="offer-card" id="{{ sku }}">
+          <div class="offer-heading"><span class="offer-tag">{{ 'EM DESENVOLVIMENTO' if item.status == 'em_breve' else 'IMPRESSÃO 3D' }}</span></div>
+          <h3>{{ item.titulo }}</h3>
+          <p>{{ item.observacao }}</p>
+          <p class="service-price">{{ item.preco_exibicao }}</p>
+          <a class="btn btn-solid offer-cta" href="https://wa.me/5591986152222?text={{ ('Olá, G Tech! Tenho interesse em ' ~ item.titulo ~ '. Gostaria de confirmar disponibilidade, entrega e pagamento.')|urlencode }}" target="_blank" rel="noopener noreferrer">{{ 'Consultar lançamento' if item.status == 'em_breve' else 'Consultar pedido e frete' }} ↗</a>
+        </article>
+        {% endfor %}
+      </div>
+      <p class="shop-availability">A compra online com frete calculado está em preparação. Nenhuma cobrança será efetuada nesta seção até a validação do envio e do pagamento.</p>
+    </section>
     <section id="solucoes" class="section wrap" aria-labelledby="services-title">
       <div class="section-head reveal">
         <div><span class="eyebrow">01 / SOLUÇÕES</span><h2 id="services-title">Menos complicação.<br><em>Mais possibilidades.</em></h2></div>
