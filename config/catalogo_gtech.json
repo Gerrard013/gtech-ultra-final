@@ -67,9 +67,17 @@
         "peso_embalado_g": null,
         "comprimento_embalagem_cm": null,
         "largura_embalagem_cm": null,
-        "altura_embalagem_cm": null,
+        "altura_embalagem_cm": 15,
         "origem": "Belém/PA",
-        "cep_origem": null
+        "cep_origem": "66033570",
+        "embalagem_planejamento": {
+          "altura_cm": 15,
+          "largura_cm": 15,
+          "comprimento_cm": 15,
+          "peso_g": 100,
+          "verificado": false,
+          "observacao": "Estimativa provisória para planejamento, não autorizada para cobrança; aferir dimensões externas e massa real."
+        }
       }
     },
     "boneco_neve_3d": {
