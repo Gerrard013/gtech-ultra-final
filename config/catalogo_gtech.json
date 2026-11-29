@@ -44,6 +44,51 @@
       "preco_exibicao": "Sob orçamento",
       "checkout_direto": false,
       "observacao": "Orçamento para automações, integrações e aplicativos."
+    },
+    "rena_3d": {
+      "titulo": "Rena natalina 3D",
+      "preco_centavos": 2490,
+      "preco_exibicao": "R$ 24,90",
+      "checkout_direto": false,
+      "observacao": "Decoração natalina produzida em impressão 3D. Confirme disponibilidade, prazo e frete antes de pagar.",
+      "categoria": "impressao_3d",
+      "status": "consulta"
+    },
+    "boneco_neve_3d": {
+      "titulo": "Boneco de neve articulado",
+      "preco_centavos": null,
+      "preco_exibicao": "Sob consulta",
+      "checkout_direto": false,
+      "observacao": "Consulte cores, disponibilidade e preço.",
+      "categoria": "impressao_3d",
+      "status": "consulta"
+    },
+    "hiena_3d": {
+      "titulo": "Hiena articulada",
+      "preco_centavos": null,
+      "preco_exibicao": "Sob consulta",
+      "checkout_direto": false,
+      "observacao": "Consulte disponibilidade e preço.",
+      "categoria": "impressao_3d",
+      "status": "consulta"
+    },
+    "organizador_3d": {
+      "titulo": "Organizador de mesa",
+      "preco_centavos": null,
+      "preco_exibicao": "Sob consulta",
+      "checkout_direto": false,
+      "observacao": "Consulte tamanho, personalização e preço.",
+      "categoria": "impressao_3d",
+      "status": "consulta"
+    },
+    "suporte_controle_3d": {
+      "titulo": "Suporte para controle",
+      "preco_centavos": null,
+      "preco_exibicao": "Sob consulta",
+      "checkout_direto": false,
+      "observacao": "Em desenvolvimento. Consulte compatibilidade e lançamento.",
+      "categoria": "impressao_3d",
+      "status": "em_breve"
     }
   },
   "planos": {
