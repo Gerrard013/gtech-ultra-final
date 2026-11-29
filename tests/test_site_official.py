@@ -1393,11 +1393,12 @@ class OfficialSiteTests(unittest.TestCase):
             self.client.get(path)
             with self.client.session_transaction() as sess:
                 csrf = sess["print_csrf"]
-            quote = self.client.post(path,data={"csrf_token":csrf,"action":"quote","cep":"66033570"})
+            quote = self.client.post(path,data={"csrf_token":csrf,"action":"quote","cep":"66033570","quantity":"5"})
             self.assertEqual(quote.status_code,200)
-            self.assertIn("R$ 35,80",quote.get_data(as_text=True))
+            self.assertIn("R$ 179,00",quote.get_data(as_text=True))
             token=html.unescape(re.search(r'<option value="([^"]+)">PAC',quote.get_data(as_text=True)).group(1))
-            data={"csrf_token":csrf,"action":"pay","cep":"66033570","quote_token":token,"nome":"Cliente Teste","whatsapp":"91982736418","street":"Rua Teste","number":"10","neighborhood":"Centro","city":"Belém","state":"PA","consentimento":"yes","termos":"yes","total_cents":"1"}
+            data={"csrf_token":csrf,"action":"pay","cep":"66033570","quote_token":token,"quantity":"5","nome":"Cliente Teste","whatsapp":"91982736418","street":"Rua Teste","number":"10","neighborhood":"Centro","city":"Belém","state":"PA","consentimento":"yes","termos":"yes","total_cents":"1"}
+            self.assertEqual(self.client.post(path,data={**data,"quantity":"4"}).status_code,400)
             wrong=self.client.post(path,data={**data,"cep":"01001000"})
             self.assertEqual(wrong.status_code,400)
             paid=self.client.post(path,data=data)
@@ -1405,12 +1406,14 @@ class OfficialSiteTests(unittest.TestCase):
             self.assertIn("mercadopago.com.br",paid.headers["Location"])
             self.assertEqual(self.client.post(path,data=data).status_code,303)
         self.assertEqual(len(captured),1)
-        self.assertEqual([item["unit_price"] for item in captured[0]["items"]],[24.9,10.9])
+        self.assertEqual([item["unit_price"] for item in captured[0]["items"]],[24.9,54.5])
+        self.assertEqual(captured[0]["items"][0]["quantity"],5)
         with app.app_context():
             order=CheckoutOrder.query.one()
-            self.assertEqual(order.total_cents,3580)
+            self.assertEqual(order.total_cents,17900)
+            self.assertEqual(order.quantity,5)
             self.assertEqual(order.status,"pending")
-            self.assertEqual(db.session.get(PrintShipment,order.id).freight_cents,1090)
+            self.assertEqual(db.session.get(PrintShipment,order.id).freight_cents,5450)
         self.assertEqual(self.client.get("/admin/pedidos-3d").status_code,401)
 
     def test_privacy_thanks_and_sitemap(self):
