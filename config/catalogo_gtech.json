@@ -74,10 +74,11 @@
           "altura_cm": 15,
           "largura_cm": 15,
           "comprimento_cm": 15,
-          "peso_g": 100,
+          "peso_g": 500,
           "verificado": false,
           "observacao": "Estimativa provisória para planejamento, não autorizada para cobrança; aferir dimensões externas e massa real."
-        }
+        },
+        "classe_planejada": "pequeno"
       }
     },
     "boneco_neve_3d": {
@@ -132,6 +133,15 @@
       "meses_minimos": 12,
       "checkout_direto": false,
       "observacao": "Compromisso mínimo de 12 meses, contrato e mecanismo de assinatura pendentes de aprovação."
+    }
+  },
+  "classes_envio": {
+    "pequeno": {
+      "altura_cm": 15,
+      "largura_cm": 15,
+      "comprimento_cm": 15,
+      "peso_maximo_embalado_g": 500,
+      "observacao": "Classe de planejamento. Só atribuir a peças que caibam com proteção e pesem até o limite; cotação por CEP."
     }
   }
 }
