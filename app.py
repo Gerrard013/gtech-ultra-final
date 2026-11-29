@@ -282,7 +282,7 @@ for _sku, _item in CATALOG_PRODUCTS.items():
 
 
 PRINT_OFFERS = {
-    sku: {"title": item["titulo"], "cents": item["preco_centavos"], "max_quantity": 1}
+    sku: {"title": item["titulo"], "cents": item["preco_centavos"], "max_quantity": 5}
     for sku, item in CATALOG_PRODUCTS.items()
     if item.get("categoria") == "impressao_3d" and isinstance(item.get("preco_centavos"), int)
     and item["preco_centavos"] > 0 and item.get("status") != "em_breve"
@@ -463,7 +463,7 @@ def _create_mercadopago_preference(order: CheckoutOrder, title: str) -> str:
         raise ValueError("Produto não autorizado")
     shipment = db.session.get(PrintShipment, order.id) if order.sku in PRINT_OFFERS else None
     if order.sku in PRINT_OFFERS:
-        if not shipment or order.quantity != 1 or shipment.freight_cents <= 0 or order.total_cents != offer["cents"] + shipment.freight_cents:
+        if not shipment or not 1 <= order.quantity <= 5 or shipment.freight_cents <= 0 or order.total_cents != order.quantity * offer["cents"] + shipment.freight_cents:
             raise ValueError("Pedido físico ou frete divergente")
     elif (_parse_checkout_quantity(order.sku, str(order.quantity)) != order.quantity
             or order.total_cents != order.quantity * offer["cents"]):
@@ -1164,16 +1164,22 @@ def print_product(sku):
     cep = re.sub(r"\D", "", request.form.get("cep", "")[:20])
     if not re.fullmatch(r"[0-9]{8}", cep):
         return page(error="Informe um CEP com oito dígitos.", status_code=422)
+    quantity_raw = request.form.get("quantity", "1")
+    if not re.fullmatch(r"[1-5]", quantity_raw):
+        return page(cep=cep, error="Escolha de 1 a 5 unidades.", status_code=422)
+    quantity = int(quantity_raw)
     action = request.form.get("action")
     if action == "quote":
         quotes = quote_correios(sku, cep, offer["cents"])
         if not quotes:
             return page(cep=cep, error="Frete indisponível no momento. Nenhuma cobrança será realizada.", status_code=503)
+        nonce = secrets.token_urlsafe(24)
         for q in quotes:
+            q["cents"] *= quantity  # One separately packed and dispatched unit per parcel.
             q["token"] = _print_serializer().dumps({"sku": sku, "cep": cep, "cents": q["cents"],
-                "name": q["name"], "days": q["days"], "identity": session["checkout_identity"],
-                "nonce": secrets.token_urlsafe(24)})
-        return page(cep=cep, quotes=quotes)
+                "quantity": quantity, "name": q["name"], "days": q["days"],
+                "identity": session["checkout_identity"], "nonce": nonce})
+        return page(cep=cep, quotes=quotes, quantity=quantity)
     if action != "pay" or not enabled:
         abort(503)
     if request.form.get("consentimento") != "yes" or request.form.get("termos") != "yes":
@@ -1183,21 +1189,21 @@ def print_product(sku):
         q = _print_serializer().loads(token, max_age=600)
     except BadSignature:
         return page(cep=cep, error="Cotação vencida. Consulte o frete novamente.", status_code=422)
-    if q.get("sku") != sku or q.get("cep") != cep or q.get("identity") != session["checkout_identity"]:
+    if q.get("sku") != sku or q.get("cep") != cep or q.get("identity") != session["checkout_identity"] or q.get("quantity") != quantity:
         abort(400)
     name = clean_text(request.form.get("nome"), 100)
     phone = normalize_mobile(clean_text(request.form.get("whatsapp"), 40))
     fields = {k: clean_text(request.form.get(k), 160) for k in ("street", "number", "neighborhood", "city", "state", "complement")}
     if len(name) < 2 or not phone or not all(fields[k] for k in ("street", "number", "neighborhood", "city", "state")) or not re.fullmatch("[A-Za-z]{2}", fields["state"]):
         return page(cep=cep, error="Revise seus dados e faça uma nova cotação.", status_code=422)
-    intent_hash = hashlib.sha256(token.encode()).hexdigest()
+    intent_hash = hashlib.sha256(("print:" + q["nonce"]).encode()).hexdigest()
     existing = _previous_checkout_attempt(intent_hash)
     if existing is not None:
         return existing
-    # A quote is only valid for one packed unit; never use client-provided prices.
+    # Each unit is dispatched separately; never use client-provided prices.
     lead = Lead(nome=name, whatsapp=phone, negocio="Cliente de checkout", servico=offer["title"],
                 prazo="A combinar", objetivo="Pedido G Tech: " + offer["title"], origem="checkout_gtech")
-    order = CheckoutOrder(id=str(uuid.uuid4()), sku=sku, quantity=1, total_cents=offer["cents"] + q["cents"], status="pending")
+    order = CheckoutOrder(id=str(uuid.uuid4()), sku=sku, quantity=quantity, total_cents=quantity * offer["cents"] + q["cents"], status="pending")
     try:
         db.session.add(lead)
         db.session.flush()
@@ -1230,7 +1236,7 @@ def print_product(sku):
 @requires_auth
 def admin_print_orders():
     rows = db.session.query(CheckoutOrder, PrintShipment).join(PrintShipment, PrintShipment.order_id == CheckoutOrder.id).order_by(CheckoutOrder.created_at.desc()).limit(100).all()
-    return {"pedidos": [{"id": order.id, "produto": order.sku, "status": order.status,
+    return {"pedidos": [{"id": order.id, "produto": order.sku, "quantidade": order.quantity, "status": order.status,
                          "total_centavos": order.total_cents, "frete_centavos": shipment.freight_cents,
                          "cep": shipment.cep, "endereco": json.loads(shipment.address),
                          "servico": shipment.service, "prazo_transporte_dias": shipment.delivery_days}
